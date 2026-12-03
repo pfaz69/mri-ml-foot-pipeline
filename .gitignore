@@ -40,5 +40,3 @@ Compare_Dissimilarities/
 
 # Generated plots in working dirs (keep docs figures)
 *.png
-!docs/recap-analisi-mri/**/*.png
-!docs/assets/roi-letters-reference-foot.png

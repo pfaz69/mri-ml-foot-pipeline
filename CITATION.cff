@@ -9,7 +9,7 @@ repository-code: "https://github.com/pfaz69/mri-ml-foot-pipeline"
 license: MIT
 version: 1.0.0
 date-released: 2026-12-03
-doi: 10.5281/zenodo.XXXXXX
+doi: 10.5281/zenodo.24776625
 keywords:
   - MRI
   - foot
@@ -18,5 +18,5 @@ keywords:
   - seed-sensitivity
 abstract: >
   Research software for analyzing foot MRI volumes (FSE T1/T2 NIfTI 4D) and
-  comparing Healthy vs. Osteoporosis cohorts via ROI regions A–E. Code and
-  documentation only; no patient imaging data or clinical metadata.
+  comparing Healthy vs. Osteoporosis cohorts via ROI regions A–E. Source code
+  only; no patient imaging data or clinical metadata.

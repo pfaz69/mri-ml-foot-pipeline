@@ -1,11 +1,11 @@
 # MRI-ML — Foot MRI analysis (Healthy vs. Osteoporosis)
 
-[![DOI](https://zenodo.org/badge/DOI/10.XXXX/zenodo.XXXXXX.svg)](https://doi.org/10.XXXX/zenodo.XXXXXX)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24776625.svg)](https://doi.org/10.5281/zenodo.24776625)
 
 Software di ricerca per analizzare volumi MRI del piede (sequenze FSE T1/T2 in formato NIfTI 4D) e confrontare soggetti **Healthy (H)** e **Osteoporosis (O)** tramite ROI nelle regioni A–E: intensità media, differenza locale, dissimilarità temporale (NCC) e rapporti normalizzati per E.
 
-> **Questo deposito contiene solo il codice e la documentazione.**  
-> **Non sono inclusi:** volumi MRI, maschere di segmentazione, annotazioni `Data_sampling/`, metadati clinici, né file JSON con metriche per singolo soggetto.  
+> **L'export pubblico contiene solo il codice sorgente** (nessuna cartella `docs/`).  
+> **Non sono inclusi:** volumi MRI, maschere di segmentazione, annotazioni `Data_sampling/`, metadati clinici, né file JSON con metriche per soggetto.  
 > Per richieste di accesso ai dati (ove consentito dal titolare dello studio e dall'etica), contattare l'autore (vedi `CITATION.cff`).
 
 ## Table of Contents
@@ -17,18 +17,15 @@ Software di ricerca per analizzare volumi MRI del piede (sequenze FSE T1/T2 in f
 5. [Script guide — what to run](#script-guide--what-to-run)
 6. [Seed-sensitivity sampling](#seed-sensitivity-sampling-optional)
 7. [Typical workflow](#typical-workflow)
-8. [Documentation](#documentation)
-9. [Authors](#authors)
+8. [Authors](#authors)
 
 ---
 
 ## Citation & license
 
-Se usi questo software, cita il deposito Zenodo (DOI in badge sopra) e, se applicabile, il documento metodi in `docs/recap-analisi-mri/`.
+Se usi questo software, cita il deposito Zenodo (DOI nel badge sopra).
 
-Esempio:
-
-> Fazzini P. MRI-ML: Foot MRI analysis pipeline for Healthy vs. Osteoporosis. Zenodo. https://doi: 10.5281/zenodo.24776625
+> Fazzini P. MRI-ML: Foot MRI analysis pipeline for Healthy vs. Osteoporosis. Zenodo. https://doi.org/10.5281/zenodo.24776625
 
 Vedi `CITATION.cff`. Codice sotto **MIT**; vedi `LICENSE`. I dati dello studio restano soggetti a vincoli separati.
 
@@ -63,7 +60,7 @@ Data/
 └── Osteoporosis/NNN/dwi/...
 ```
 
-Maschere manuali in `Data_s/` (`fse_{t1|t2}_slice{NN}_{A..E}.nii`). Annotazioni seed-sensitivity in `Data_sampling/` (protocollo: `docs/protocollo-sampling-seme.md`).
+Maschere manuali in `Data_s/` (`fse_{t1|t2}_slice{NN}_{A..E}.nii`). Annotazioni seed-sensitivity in `Data_sampling/` (workflow in [Seed-sensitivity sampling](#seed-sensitivity-sampling-optional) e docstring di `sampling_domain_annotator.py`).
 
 ---
 
@@ -93,7 +90,7 @@ python analyze_seed_pattern.py --mock --N 5 --output /tmp/seed_pattern_mock
 
 ## Seed-sensitivity sampling (optional)
 
-Protocollo completo (italiano): [`docs/protocollo-sampling-seme.md`](docs/protocollo-sampling-seme.md).
+Flusso consigliato per studiare la sensibilità al punto seme del region growing (dettagli in `run_seed_sensitivity.py`, `analyze_seed_pattern.py` e docstring dell'annotatore):
 
 ```bash
 python sampling_domain_annotator.py --data-dir Data --sampling-dir Data_sampling --erosion-k 3
@@ -101,7 +98,7 @@ python sampling_domain_annotator.py --data-dir Data --sampling-dir Data_sampling
 python analyze_seed_pattern.py --input seed_sensitivity_out/seed_sensitivity_summary.json
 ```
 
-L'annotatore mostra `docs/assets/roi-letters-reference-foot.png` per le lettere A–E. Logica condivisa: `region_growing.py`.
+L'annotatore può mostrare un'immagine di riferimento per le lettere ROI A–E se presente in locale al percorso `docs/assets/roi-letters-reference-foot.png` (opzionale, non inclusa nell'export pubblico). Logica condivisa: `region_growing.py`.
 
 `analyze_seed_pattern.py` accetta percorsi a JSON di riferimento tramite `--references` (default nel codice punta a cartelle locali `Marcos_results/` / `Alessandras_results/` se presenti sul disco).
 
@@ -116,18 +113,7 @@ Raw NIfTI (Data/) → interactive_roi_segmentation_8.py → Data_s/
        → compare_dissimilarity_results_2.py (opzionale)
 ```
 
-Diagramma ASCII completo e dettaglio parametri `main_*.py`: consultare la documentazione storica nel repository privato o i docstring negli script.
-
----
-
-## Documentation
-
-| Documento | Contenuto |
-|-----------|-----------|
-| `docs/protocollo-sampling-seme.md` | Protocollo seed-sensitivity |
-| `docs/recap-analisi-mri/` | Recap metodi e figure aggregate (PDF/TeX) |
-
-Le figure in `docs/recap-analisi-mri/media/` sono **grafici aggregati** (H vs O). JSON per soggetto degli annotatori storici **non** sono distribuiti in questa release.
+Parametri CLI e diagrammi estesi: docstring negli script `main_*.py` e `interactive_roi_segmentation_8.py`.
 
 ---
 
@@ -135,8 +121,8 @@ Le figure in `docs/recap-analisi-mri/media/` sono **grafici aggregati** (H vs O)
 
 - **Paolo Fazzini**
 
-Aggiornare affiliazione e coautori in `CITATION.cff` prima del deposito Zenodo definitivo.
+Aggiornare affiliazione e coautori in `CITATION.cff` se necessario.
 
 ## Changelog (public release)
 
-- **v1.0.0** — Prima release open-source del solo codice; esclusi `Metadata/` e JSON per soggetto; DOI Zenodo (placeholder fino a registrazione).
+- **v1.0.0** — Prima release open-source del solo codice; esclusi `Metadata/` e JSON per soggetto; [DOI Zenodo 10.5281/zenodo.24776625](https://doi.org/10.5281/zenodo.24776625).

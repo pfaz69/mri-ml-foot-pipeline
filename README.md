@@ -26,9 +26,9 @@ Software di ricerca per analizzare volumi MRI del piede (sequenze FSE T1/T2 in f
 
 Se usi questo software, cita il deposito Zenodo (DOI in badge sopra) e, se applicabile, il documento metodi in `docs/recap-analisi-mri/`.
 
-Esempio (aggiornare con DOI reale):
+Esempio:
 
-> Fazzini P. MRI-ML: Foot MRI analysis pipeline for Healthy vs. Osteoporosis. Zenodo. https://doi.org/10.XXXX/zenodo.XXXXXX
+> Fazzini P. MRI-ML: Foot MRI analysis pipeline for Healthy vs. Osteoporosis. Zenodo. https://doi: 10.5281/zenodo.24776625
 
 Vedi `CITATION.cff`. Codice sotto **MIT**; vedi `LICENSE`. I dati dello studio restano soggetti a vincoli separati.
 

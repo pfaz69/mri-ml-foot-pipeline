@@ -1,0 +1,329 @@
+\documentclass[12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[italian]{babel}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[htt]{hyphenat}
+\setlength{\emergencystretch}{3em}
+
+\title{Recap interno: software di analisi MRI-ML\\\large{(maschere ROI, senza segmentazione automatica)}}
+\author{Paolo Fazzini}
+\date{\today}
+
+\newcommand{\marco}[1]{\includegraphics[width=\textwidth]{#1}}
+\newcommand{\aless}[1]{\includegraphics[width=\textwidth]{#1}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Documento interno che descrive le tre analisi principali su volumi MRI del piede già segmentati (manualmente o in modo semi-automatico; regioni A, D, AD, E), con confronto visivo tra i risultati dei dataset creati rispettivamente da Marco e da Alessandra.
+\end{abstract}
+
+\section{Scopo del software di analisi}
+
+Dato un volume 4D (fette spaziali + campionamenti nel tempo) e le maschere salvate in \texttt{Data\_s/}, la pipeline calcola per ogni soggetto con T1 e T2 disponibili:
+
+\begin{enumerate}
+  \item I tre programmi \texttt{main\_intensity.py}, \texttt{main\_diff\_intensity.py} e \texttt{main\_diff\_curves.py} seguono lo stesso schema: nella ROI combinata (A, D, AD, \ldots) si assegna un \emph{numero} a ogni voxel (v. punto 2 per i criteri di calcolo di questo numero); si ordinano i numeri dal più alto al più basso; si calcola la media dei primi \texttt{TOP\_N\_FOR\_COMPARISON} (nei test è stato scelto un valore così grande che, in pratica, entrano tutti i voxel della maschera, e l'ordinamento è superfluo --- ma precedentemente erano stati fatti test con un numero basso, in cui l'ordinamento aveva senso); se la ROI copre più fette si ripete per fetta e si fa la media tra le fette. Per la differenza locale e la NCC sono esclusi i voxel con meno di 3 vicini nella maschera. Per ogni soggetto si ottengono due valori riassuntivi: uno dalla sequenza T1 (asse TR) e uno dalla T2 (asse TE). Per le misure di intensità e di differenza locale si usa il solo primo campionamento temporale (TR~=~280\,ms per T1, TE~=~25\,ms per T2); l'analisi NCC (v. la terza voce del punto 2), invece, costruisce le curve su tutti i punti TR o TE disponibili lungo la sequenza.
+
+  \item \textbf{Cosa cambia} è solo il calcolo del \emph{numero} per voxel menzionato nel punto precedente:
+  \begin{itemize}
+    \item \textbf{Intensità} (\texttt{main\_intensity.py}): intensità del voxel sulla \emph{prima} immagine del tempo (nessun confronto con i vicini).
+    \item \textbf{Differenza locale} (\texttt{main\_diff\_intensity.py}): $\lvert I_{\mathrm{voxel}} - \mathrm{media}(\text{8 vicini nella maschera})\rvert$ sulla prima immagine del tempo.
+    \item \textbf{Dissimilarità derivata dalla Normalized Cross-Correlation (NCC)} (\texttt{main\_diff\_curves.py}): dissimilarità tra la \emph{curva} di intensità del voxel lungo TR (o TE) e la curva media dei vicini (8-connessi, nella maschera). Nel codice entrambe le curve vengono standardizzate (media 0, deviazione standard 1) e si calcola
+    \[ 1 - \mathrm{media}(\hat{c}_{\mathrm{voxel}} \cdot \hat{c}_{\mathrm{vicini}}) = 1 - \mathrm{NCC}, \]
+    che vale 0 per curve di forma identica, 1 per curve non correlate, fino a 2 per curve anticorrelate. (Nel codice attuale \texttt{SIMILARITY\_METRIC} è impostato a \texttt{'mse'}; i risultati qui mostrati sono stati ottenuti con \texttt{'ncc'}, come riportato nei JSON.)
+  \end{itemize}
+
+  \item I grafici di confronto Healthy/Osteoporosis e i file JSON usano questi valori riassuntivi per soggetto e regione. Ogni cerchio verde/quadrato rosso rappresentato (v. dalla figura \ref{fig:FirstRep} in poi) è un valore riassuntivo per soggetto (media sulle fette della media voxel per fetta); le linee tratteggiate sono le medie di gruppo tra soggetti.
+\end{enumerate}
+
+\paragraph{TR e TE in parole semplici.}
+\textbf{TE} (tempo di eco) è l'intervallo tra l'eccitazione e la lettura del segnale (l'eco); in una sequenza multi-eco ogni eco del treno corrisponde a un TE diverso. TE più lunghi danno immagini più pesate sul T2 (più ``acqua''). \textbf{TR} (tempo di ripetizione) è la pausa tra un'eccitazione e la successiva: TR più brevi tendono a pesare il T1. Nel codice, T1 (\texttt{fse\_t1}) fornisce l'asse TR (10 valori, da 280 a 2000\,ms); T2 (\texttt{fse\_t2}) l'asse TE (9 valori, da 25 a 225\,ms).
+
+\paragraph{Pannelli A, D, AD ed E.}
+Le lettere sono regioni anatomiche delineate sulla fetta (a mano o in modo semi-automatico, v.\ sezione \ref{sec:discussione}). \textbf{A} e \textbf{D} sono le regioni analizzate di default; \textbf{AD} è l'unione delle due maschere nella stessa fetta. \textbf{E} è usata soprattutto come \emph{denominatore} nei rapporti (es.\ A/E, D/E): serve a normalizzare le misure tra ROI diverse sullo stesso soggetto, non come obiettivo clinico primario. Il rapporto è calcolato per soggetto tra i valori riassuntivi, solo per i soggetti che hanno sia la ROI al numeratore sia E.
+
+\paragraph{Legenda dei grafici di confronto} (\texttt{plotting.create\_comparison\_plot}).
+Cerchi verdi = Healthy (H), quadrati rossi = Osteoporosis (O); linee tratteggiate = media di gruppo; fascia colorata = media $\pm$ deviazione standard; asterisco (*) = valore mediato su più fette della stessa ROI. Le linee sottili tra pannelli collegano lo stesso paziente tra A, D, AD ed E (o tra i rapporti).
+
+\section{Idea della dissimilarità NCC (schema)}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    >=Stealth,
+    box/.style={draw, rounded corners, minimum width=1.6cm, minimum height=1.2cm, align=center, font=\small},
+    nv/.style={draw, fill=gray!15, minimum width=0.55cm, minimum height=0.55cm},
+    cent/.style={draw, fill=red!25, minimum width=0.55cm, minimum height=0.55cm},
+  ]
+    \matrix (grid) [column sep=2pt, row sep=2pt] {
+      \node[nv]{}; & \node[nv]{}; & \node[nv]{}; \\
+      \node[nv]{}; & \node[cent] (c){\tiny C}; & \node[nv]{}; \\
+      \node[nv]{}; & \node[nv]{}; & \node[nv]{}; \\
+    };
+    \node[right=1.4cm of c, box] (plot) {Curva voxel\\{\scriptsize (rosso pallido)}\\vs media 8 vicini\\{\scriptsize (grigio)}};
+    \draw[->, thick] (grid) -- (plot);
+    \node[below=0.6cm of grid, font=\footnotesize] {Maschera ROI (voxel analizzati in rosso pallido/grigio)};
+  \end{tikzpicture}
+  \caption{Schema concettuale: il voxel centrale (rosso pallido) segue il tempo; la media delle curve dei vicini nella maschera è il riferimento. La dissimilarità NCC può superare 1 (fino a 2) quando le curve, dopo normalizzazione, sono anticorrelate.}
+\end{figure}
+
+\section{Esempi di curve outlier}
+La visualizzazione usa una sola fetta per soggetto: tra quelle con maschera, si sceglie la più \emph{nitida}, cioè la fetta con massima varianza del Laplaciano sull'immagine al primo campionamento temporale (\texttt{get\_sharpest\_slice} in \texttt{data\_loading.py}).
+
+\paragraph{Grafici per voxel (solo NCC).}
+Per ciascun soggetto, sulla fetta più \emph{nitida}, il software ordina i voxel per dissimilarità e disegna le curve solo per il \emph{top} \texttt{VISUALIZATION\_TOP\_PERCENTILE}\% (nel codice: 0{,}02, cioè lo 0{,}02\% dei voxel), almeno un voxel (\texttt{rank}~1 = massima dissimilarità, \texttt{rank}~2 = seconda, e così via).
+
+Nota: i rank non entrano nei calcoli discussi sopra (che utilizzano, come detto, \texttt{TOP\_N\_FOR\_COMPARISON}, che determina quali valori per voxel entrano nella media su ogni fetta): sono solo etichette sulle immagini a scopo illustrativo.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{media/outliers/outlier_H004_TE.png}
+    \caption{H\_004, asse TE (outlier rank 1).}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{media/outliers/outlier_H004_TR.png}
+    \caption{H\_004, asse TR (outlier rank 1).}
+  \end{subfigure}
+  \caption{Curve reali dai risultati di Marco (\texttt{comparison\_results}): voxel (rosso) vs media 8 vicini (blu tratteggio).}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{media/outliers/outlier_H011_TE.png}
+    \caption{H\_011, asse TE (rank 1); dissimilarità 1{,}22: la NCC può superare 1.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \includegraphics[width=\textwidth]{media/outliers/outlier_H013_TE.png}
+    \caption{H\_013, asse TE (rank 2).}
+  \end{subfigure}
+  \caption{Altri esempi sani: scostamento temporale marcato rispetto al vicinato nella maschera.}
+\end{figure}
+
+\section{Confronto Marco vs Alessandra}
+
+Entrambe le coorti usano lo stesso codice e le stesse combinazioni di ROI (A, D, AD, E e rapporti su E). Alessandra ha \textbf{12 H} e \textbf{21 O} in tutti i pannelli. Per Marco il numero di soggetti cambia da pannello a pannello (A: 7 H e 11 O; D: 11 H e 12 O; AD: 11 H e 13 O; E: 10 H e 7 O; rapporti A/E: 6 H e 7 O; D/E e AD/E: 10 H e 7 O), per un totale di 11 H e 13 O distinti, tutti compresi anche nella coorte di Alessandra. Le medie di gruppo non sono quindi direttamente sovrapponibili, ma la direzione H vs O è utile per valutare qualitativamente l'effetto.
+
+\subsection{Dissimilarità NCC (\texttt{comparison\_results})}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/comparison_results/comparison_ncc_TE.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/comparison_results/comparison_ncc_TE.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{TE --- dissimilarità NCC media su tutti i voxel della ROI.}
+  \label{fig:FirstRep}
+\end{figure}
+\paragraph{Commento.}
+Su A, D e AD entrambi gli annotatori mostrano medie TE più alte in O che in H (Marco A: H$\approx$0,020, O$\approx$0,024; Alessandra A: H$\approx$0,020, O$\approx$0,023); per Alessandra però su D la differenza è minima (0,0190 vs 0,0191). Sul pannello E Marco ha H sopra O (0,016 vs 0,013), mentre per Alessandra O resta leggermente sopra H (0,0126 vs 0,0134). La dispersione è simile nelle due coorti.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/comparison_results/comparison_ncc_TR.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/comparison_results/comparison_ncc_TR.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{TR --- dissimilarità NCC.}
+\end{figure}
+\paragraph{Commento.}
+Sull'asse TR l'effetto è più marcato per Marco nel pannello D (H$\approx$0,009 vs O$\approx$0,012). Alessandra mostra TR più simili tra H e O su D (0,0117 vs 0,0132); A e AD mantengono O sopra H in entrambe le coorti, così come E.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/comparison_results/comparison_ncc_ratios_E_TE.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/comparison_results/comparison_ncc_ratios_E_TE.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{Rapporti dissimilarità TE diviso E.}
+\end{figure}
+\paragraph{Commento.}
+Dopo normalizzazione per E resta visibile un rialzo relativo di O: per Marco su tutti e tre i rapporti (A/E: 1,37 vs 2,32), per Alessandra su A/E e AD/E (A/E: 1,93 vs 2,24), mentre su D/E H e O sono quasi uguali (1,93 vs 1,91). E fa da riferimento interno a ogni soggetto, utile per ridurre le differenze tra soggetti.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/comparison_results/comparison_ncc_ratios_E_TR.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/comparison_results/comparison_ncc_ratios_E_TR.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{Rapporti dissimilarità TR diviso E.}
+\end{figure}
+\paragraph{Commento.}
+Sui rapporti TR la direzione si inverte: in entrambe le coorti H è sopra O su A/E, D/E e AD/E (D/E: Marco 4,81 vs 4,04; Alessandra 7,43 vs 5,00), probabilmente perché sul denominatore E la dissimilarità TR è più alta in O. Lo scarto relativo tra le medie è maggiore per Alessandra (D/E: $-$33\% contro $-$16\% per Marco).
+
+\subsection{Intensità (\texttt{intensity\_comparison})}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/intensity_comparison/comparison_intensity_TE.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/intensity_comparison/comparison_intensity_TE.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{TE --- intensità media (primo tempo).}
+\end{figure}
+\paragraph{Commento.}
+TE: le differenze sono piccole (pochi punti percentuali). O tende a valori medi leggermente superiori su A e D in entrambe le coorti (Marco A: H$\approx$1614 vs O$\approx$1643; su D quasi pari, 1275 vs 1277) e, per Marco, anche su AD; per Alessandra AD è praticamente pari (1450 vs 1445). Su E, H è sopra O in entrambi i set (Marco 625 vs 614; Alessandra 706 vs 673). Scala in unità di intensità grezza NIfTI.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/intensity_comparison/comparison_intensity_TR.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/intensity_comparison/comparison_intensity_TR.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{TR --- intensità media.}
+\end{figure}
+\paragraph{Commento.}
+TR mostra pannelli con variabilità intra-gruppo ampia; nessuna separazione netta e direzione non coerente: per Marco O è sopra H su A (1548 vs 1625) ma sotto su D, AD ed E (D: 1294 vs 1192); per Alessandra H è leggermente sopra O su A, D e AD, mentre E è pari (253 vs 253).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/intensity_comparison/comparison_intensity_ratios_E_TE.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/intensity_comparison/comparison_intensity_ratios_E_TE.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{Rapporti intensità TE diviso E.}
+\end{figure}
+\paragraph{Commento.}
+Dopo normalizzazione per E, in entrambe le coorti O è leggermente sopra H su tutti e tre i rapporti; lo scarto è più evidente per Marco su A/E e AD/E (A/E: 2,49 vs 2,78; AD/E: 2,23 vs 2,51), minimo su D/E (2,06 vs 2,11). Per Alessandra lo scarto è più piccolo (A/E: 2,25 vs 2,34).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/intensity_comparison/comparison_intensity_ratios_E_TR.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/intensity_comparison/comparison_intensity_ratios_E_TR.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{Rapporti intensità TR diviso E.}
+\end{figure}
+\paragraph{Commento.}
+Sui rapporti TR la direzione è opposta tra annotatori: per Marco O è sopra H su tutti e tre i rapporti (A/E: 6,26 vs 7,58), per Alessandra H è leggermente sopra O (A/E: 6,17 vs 5,99). Utile soprattutto per controllare coerenza tra annotatori sul denominatore E.
+
+\subsection{Differenza locale (\texttt{local\_diff\_comparison})}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/local_diff_comparison/comparison_localdiff_TE.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/local_diff_comparison/comparison_localdiff_TE.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{TE --- differenza locale media.}
+\end{figure}
+\paragraph{Commento.}
+Su A, D e AD la differenza locale TE è più alta in O (Marco A: H$\approx$4,6, O$\approx$5,5; Alessandra A: H$\approx$4,9, O$\approx$5,1); su D lo scarto è minimo in entrambe le coorti. Su E il pattern si inverte (differenza locale più alta in H: Marco 9,0 vs 6,9; Alessandra 7,5 vs 6,9), come nella NCC TE di Marco.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/local_diff_comparison/comparison_localdiff_TR.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/local_diff_comparison/comparison_localdiff_TR.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{TR --- differenza locale.}
+\end{figure}
+\paragraph{Commento.}
+TR conferma O $>$ H su A/AD in Marco (A: 18,2 vs 20,4; AD: 20,0 vs 21,2); Alessandra ha la stessa direzione con effetti più deboli (A: 19,1 vs 19,7). Su D le medie H e O sono quasi uguali in entrambe le coorti.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/local_diff_comparison/comparison_localdiff_ratios_E_TE.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/local_diff_comparison/comparison_localdiff_ratios_E_TE.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{Rapporti differenza locale TE diviso E.}
+\end{figure}
+\paragraph{Commento.}
+I rapporti accentuano le differenze favorendo O su A/E, D/E e AD/E, soprattutto per Marco (A/E: 0,56 vs 0,85); per Alessandra lo scarto è più piccolo (A/E: 0,75 vs 0,81). Per Marco la media O su D/E è spinta in alto da due soggetti (le mediane sono simili).
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \marco{media/comparison/marco/local_diff_comparison/comparison_localdiff_ratios_E_TR.png}
+    \caption{Marco}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \aless{media/comparison/alessandra/local_diff_comparison/comparison_localdiff_ratios_E_TR.png}
+    \caption{Alessandra}
+  \end{subfigure}
+  \caption{Rapporti differenza locale TR diviso E.}
+\end{figure}
+\paragraph{Commento.}
+Per Marco il pattern è simile al TE, con scarti minori (A/E: 0,96 vs 1,14); per Alessandra H e O sono quasi uguali (A/E: 1,07 vs 1,06). Utili per verificare che la normalizzazione per E non introduca artefatti sistematici tra annotatori.
+
+\section{Discussione}
+\label{sec:discussione}
+
+Nei risultati di Marco le differenze tra le medie H e O sono in generale più nette che in quelli di Alessandra. Per esempio, la differenza locale TE su A è più alta in O del 20\% con Marco e del 5\% con Alessandra; la dissimilarità NCC TE su D del 16\% con Marco e dell'1\% con Alessandra. Poiché i soggetti di Marco sono tutti compresi nella coorte di Alessandra, una parte di questa differenza potrebbe dipendere dal modo in cui sono state disegnate le ROI.
+
+\paragraph{Come sono state ottenute le ROI.}
+Marco ha usato un metodo semi-automatico basato sulla somiglianza di intensità dei pixel (\texttt{interactive\_roi\_segmentation\_8.py}). L'utente clicca uno o più punti \emph{seme} sulla fetta (prima immagine del tempo, intensità riscalata tra 0 e 1). Da ogni seme la regione si allarga ai pixel adiacenti (4-connessi) la cui intensità differisce da quella del seme al massimo di una tolleranza regolabile (valore iniziale 0,1) (\emph{region growing}). Poi i buchi interni vengono riempiti, le regioni troppo piccole eliminate e il contorno lisciato; l'utente può infine aggiungere o togliere pixel a mano con un pennello. Alessandra, invece, ha delineato le ROI a mano, seguendo i confini anatomici visibili delle strutture (calcagno, scafoide, ecc.): una \emph{segmentazione manuale su base anatomica}.
+
+\paragraph{Possibili effetti sulle misure.}
+Una ROI ottenuta per crescita di regione sull'intensità è, per costruzione, più omogenea: tende a escludere i pixel molto diversi dal seme, anche quando appartengono alla stessa struttura anatomica. Questo potrebbe influire su tutte e tre le misure:
+\begin{itemize}
+  \item \textbf{intensità}: la media dipende da quali pixel entrano nella ROI; una ROI selezionata per intensità simile potrebbe dare medie diverse da una ROI anatomica sulla stessa struttura;
+  \item \textbf{differenza locale} e \textbf{dissimilarità NCC}: entrambe confrontano ogni voxel con i suoi vicini \emph{nella maschera}; in una maschera più omogenea i vicini si somigliano di più, quindi i valori potrebbero essere più bassi e meno dispersi, e un'eventuale differenza tra H e O potrebbe risultare più visibile. Una ROI anatomica, al contrario, include bordi e zone eterogenee che aggiungono variabilità e potrebbero attenuare le differenze tra gruppi.
+\end{itemize}
+
+\paragraph{Numerosità delle coorti.}
+Un secondo fattore è la diversa numerosità: Marco ha da 6 a 13 soggetti per gruppo a seconda del pannello, Alessandra 12 H e 21 O. Con pochi soggetti le medie di gruppo sono meno stabili e una differenza potrebbe apparire più grande (o più piccola) per caso; inoltre, per Marco i soggetti non sono gli stessi in tutti i pannelli. Anche i rapporti su E potrebbero risentirne: pochi valori piccoli di E bastano a spostare la media.
+
+Per separare i due effetti si potrebbe ripetere il confronto solo sui soggetti comuni e, se possibile, segmentare gli stessi soggetti con entrambi i metodi.
+
+\section{Riferimenti nel repository}
+
+Script: \texttt{main\_intensity.py}, \texttt{main\_diff\_intensity.py}, \texttt{main\_diff\_curves.py}, \texttt{plotting.py}, \texttt{data\_loading.py}, \texttt{interactive\_roi\_segmentation\_8.py} su \texttt{master}; \texttt{regenerate\_result\_plots.py} è al momento solo sul branch \texttt{docs/recap-analisi-mri}. JSON di esempio: \texttt{Marcos\_results/}, \texttt{Alessandras\_results/} su \texttt{master}.
+
+\end{document}

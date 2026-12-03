@@ -1,0 +1,6 @@
+MRI-ML public export manifest
+Generated: 2026-12-03T08:40:02Z
+Source: /home/paolo/Projects/MRI-ML
+Excluded directories: Metadata Marcos_results Alessandras_results comparison_results_cosine comparison_results_mse .git
+Excluded files: comparison_report.tex
+comparison_report.tex omitted (hardcoded Marcos_results / Alessandras_results paths).

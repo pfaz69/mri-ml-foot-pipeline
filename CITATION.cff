@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "MRI-ML — Foot MRI analysis pipeline (Healthy vs. Osteoporosis)"
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+authors:
+  - family-names: Fazzini
+    given-names: Paolo
+repository-code: "https://github.com/pfaz69/mri-ml-foot-pipeline"
+license: MIT
+version: 1.0.0
+date-released: 2026-12-03
+doi: 10.5281/zenodo.XXXXXX
+keywords:
+  - MRI
+  - foot
+  - osteoporosis
+  - region-growing
+  - seed-sensitivity
+abstract: >
+  Research software for analyzing foot MRI volumes (FSE T1/T2 NIfTI 4D) and
+  comparing Healthy vs. Osteoporosis cohorts via ROI regions A–E. Code and
+  documentation only; no patient imaging data or clinical metadata.

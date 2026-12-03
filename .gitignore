@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pth
+.pytest_cache/
+.mypy_cache/
+venv/
+.venv/
+
+# Local data (never distributed)
+Data/
+Data_s/
+Data_sampling/
+Data_Synthetic/
+Metadata/
+
+# Analysis outputs (per-subject JSON — not part of public release)
+Marcos_results/
+Alessandras_results/
+comparison_results_cosine/
+comparison_results_mse/
+comparison_results_*/
+intensity_comparison/
+local_diff_comparison/
+Calcaneus_results/
+seed_sensitivity_out/
+Compare_Dissimilarities/
+
+# Large binaries
+*.nii
+*.nii.gz
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+
+# Generated plots in working dirs (keep docs figures)
+*.png
+!docs/recap-analisi-mri/**/*.png
+!docs/assets/roi-letters-reference-foot.png
